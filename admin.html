@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - Dasturchi bo'limi</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #f4f6f9; color: #222; padding: 16px; }
+  h1 { font-size: 22px; margin-bottom: 16px; text-align: center; }
+  h2 { font-size: 18px; margin-bottom: 8px; }
+  .box { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); max-width: 600px; margin: 0 auto 16px; }
+  label { display: block; font-size: 14px; margin: 8px 0 4px; }
+  input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+  button { margin-top: 12px; padding: 10px 16px; border: none; border-radius: 8px; background: #2e6da4; color: #fff; cursor: pointer; font-size: 15px; }
+  button.secondary { background: #6c7a89; }
+  button.danger { background: #b03a2e; margin-top: 0; padding: 6px 10px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .row:last-child { border-bottom: none; }
+  .msg { font-size: 14px; margin-top: 8px; color: #b03a2e; }
+  .ok { color: #1e7e34; }
+  .hidden { display: none; }
+  .small { font-size: 13px; color: #666; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<h1>Admin panel</h1>
+
+<div id="authBox" class="box">
+  <div id="loginView">
+    <h2>Kirish</h2>
+    <label for="loginEmail">Email</label>
+    <input id="loginEmail" type="email" autocomplete="username">
+    <label for="loginPassword">Parol</label>
+    <input id="loginPassword" type="password" autocomplete="current-password">
+    <button id="loginBtn">Kirish</button>
+    <div id="loginMsg" class="msg"></div>
+    <p class="small">Hisobingiz yo'qmi? <a href="#" id="toSignup">Ro'yxatdan o'tish</a></p>
+  </div>
+
+  <div id="signupView" class="hidden">
+    <h2>Ro'yxatdan o'tish</h2>
+    <label for="signupEmail">Email</label>
+    <input id="signupEmail" type="email" autocomplete="username">
+    <label for="signupPassword">Parol (kamida 6 belgi)</label>
+    <input id="signupPassword" type="password" autocomplete="new-password">
+    <button id="signupBtn">Ro'yxatdan o'tish</button>
+    <div id="signupMsg" class="msg"></div>
+    <p class="small">Ro'yxatdan o'tgan hisob admin bo'lmaydi. Admin huquqini egasi beradi. <a href="#" id="toLogin">Kirishga qaytish</a></p>
+  </div>
+</div>
+
+<div id="adminBox" class="hidden">
+  <div class="box">
+    <h2>Yangi video qo'shish</h2>
+    <label for="category">Bo'lim</label>
+    <input id="category" type="text" placeholder="masalan: C++">
+    <label for="title">Sarlavha</label>
+    <input id="title" type="text">
+    <label for="embedUrl">YouTube embed URL</label>
+    <input id="embedUrl" type="text" placeholder="https://www.youtube.com/embed/VIDEO_ID">
+    <button id="addBtn">Qo'shish</button>
+    <div id="addMsg" class="msg"></div>
+  </div>
+
+  <div class="box">
+    <h2>Videolar</h2>
+    <div id="list"></div>
+    <button id="logoutBtn" class="secondary">Chiqish</button>
+  </div>
+</div>
+
+<div id="noAccessBox" class="box hidden">
+  <p>Bu hisobda admin huquqi yo'q. Ro'yxatdan o'tgan bo'lsangiz, admin huquqi berilishini kuting.</p>
+  <button id="logoutBtn2" class="secondary">Chiqish</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://pvplzlbdoaismtvowhuq.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_VcrQXyeeXWhJCywH4gqLVw_2NwXb2hF";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const $ = id => document.getElementById(id);
+
+  function showOnly(id) {
+    ["authBox", "adminBox", "noAccessBox"].forEach(x => $(x).classList.add("hidden"));
+    $(id).classList.remove("hidden");
+  }
+
+  $("toSignup").onclick = e => { e.preventDefault(); $("loginView").classList.add("hidden"); $("signupView").classList.remove("hidden"); };
+  $("toLogin").onclick = e => { e.preventDefault(); $("signupView").classList.add("hidden"); $("loginView").classList.remove("hidden"); };
+
+  async function isAdmin(userId) {
+    const { data } = await sb.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+    return !!data;
+  }
+
+  async function showState() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { showOnly("authBox"); return; }
+    if (await isAdmin(session.user.id)) {
+      showOnly("adminBox");
+      loadList();
+    } else {
+      showOnly("noAccessBox");
+    }
+  }
+
+  $("signupBtn").onclick = async () => {
+    $("signupMsg").textContent = "";
+    const email = $("signupEmail").value.trim();
+    const password = $("signupPassword").value;
+    if (!email || password.length < 6) {
+      $("signupMsg").textContent = "Email kiriting va parol kamida 6 belgi bo'lsin.";
+      return;
+    }
+    const { error } = await sb.auth.signUp({ email, password });
+    if (error) {
+      $("signupMsg").textContent = "Ro'yxatdan o'tib bo'lmadi: " + error.message;
+      return;
+    }
+    $("signupMsg").className = "msg ok";
+    $("signupMsg").textContent = "Ro'yxatdan o'tdingiz. Email tasdiqlansa, kirib ko'ring.";
+    $("signupPassword").value = "";
+  };
+
+  $("loginBtn").onclick = async () => {
+    $("loginMsg").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({
+      email: $("loginEmail").value.trim(),
+      password: $("loginPassword").value
+    });
+    if (error) {
+      $("loginMsg").textContent = "Email yoki parol noto'g'ri.";
+      return;
+    }
+    $("loginPassword").value = "";
+    showState();
+  };
+
+  async function logout() {
+    await sb.auth.signOut();
+    showState();
+  }
+  $("logoutBtn").onclick = logout;
+  $("logoutBtn2").onclick = logout;
+
+  $("addBtn").onclick = async () => {
+    $("addMsg").textContent = "";
+    const category = $("category").value.trim();
+    const title = $("title").value.trim();
+    const embed_url = $("embedUrl").value.trim();
+    if (!category || !title || !embed_url) {
+      $("addMsg").textContent = "Hamma maydonni to'ldiring.";
+      return;
+    }
+    const { error } = await sb.from("videos").insert({ category, title, embed_url });
+    if (error) {
+      $("addMsg").textContent = "Saqlab bo'lmadi: " + error.message;
+      return;
+    }
+    $("title").value = "";
+    $("embedUrl").value = "";
+    loadList();
+  };
+
+  async function loadList() {
+    const { data, error } = await sb
+      .from("videos")
+      .select("id, category, title")
+      .order("created_at", { ascending: true });
+    const list = $("list");
+    list.innerHTML = "";
+    if (error) {
+      list.innerHTML = '<p class="small">Ro\'yxatni yuklab bo\'lmadi.</p>';
+      return;
+    }
+    if (data.length === 0) {
+      list.innerHTML = '<p class="small">Hali video yo\'q.</p>';
+      return;
+    }
+    data.forEach(v => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const text = document.createElement("span");
+      text.textContent = `[${v.category}] ${v.title}`;
+      const del = document.createElement("button");
+      del.className = "danger";
+      del.textContent = "O'chirish";
+      del.onclick = async () => {
+        if (!confirm("Videoni o'chirasizmi?")) return;
+        await sb.from("videos").delete().eq("id", v.id);
+        loadList();
+      };
+      row.appendChild(text);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  showState();
+</script>
+
+</body>
+</html>

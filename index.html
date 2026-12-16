@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dasturchi bo'limi</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #f4f6f9; color: #222; }
+  header { background: #1f3a5f; color: #fff; padding: 16px; text-align: center; }
+  .categories { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 16px; }
+  .categories button {
+    padding: 10px 16px; border: none; border-radius: 8px;
+    background: #2e6da4; color: #fff; cursor: pointer; font-size: 15px;
+  }
+  .categories button.active { background: #0f2741; }
+  .videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .video-card { background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+  .video-card h3 { font-size: 16px; margin-bottom: 8px; }
+  .video-card iframe { width: 100%; aspect-ratio: 16 / 9; border: none; border-radius: 6px; }
+  .empty { text-align: center; padding: 40px; color: #666; }
+  footer { text-align: center; padding: 16px; }
+  footer a { color: #2e6da4; font-size: 14px; }
+  @media (max-width: 480px) {
+    .videos { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Dasturchi bo'limi</h1>
+</header>
+
+<div class="categories" id="categories"></div>
+<div class="videos" id="videos"></div>
+<footer><a href="admin.html">Admin</a></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://pvplzlbdoaismtvowhuq.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_VcrQXyeeXWhJCywH4gqLVw_2NwXb2hF";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const categoriesEl = document.getElementById("categories");
+  const videosEl = document.getElementById("videos");
+  let videos = [];
+
+  function render(category, btn) {
+    document.querySelectorAll(".categories button").forEach(b => b.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+    videosEl.innerHTML = "";
+
+    const list = videos.filter(v => v.category === category);
+    if (list.length === 0) {
+      videosEl.innerHTML = '<p class="empty">Bu bo\'limda hali video yo\'q.</p>';
+      return;
+    }
+
+    list.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "video-card";
+
+      const title = document.createElement("h3");
+      title.textContent = item.title;
+      card.appendChild(title);
+
+      const iframe = document.createElement("iframe");
+      iframe.src = item.embed_url;
+      iframe.allowFullscreen = true;
+      iframe.loading = "lazy";
+      card.appendChild(iframe);
+
+      videosEl.appendChild(card);
+    });
+  }
+
+  async function load() {
+    const { data, error } = await sb
+      .from("videos")
+      .select("id, category, title, embed_url")
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      videosEl.innerHTML = '<p class="empty">Videolarni yuklab bo\'lmadi.</p>';
+      return;
+    }
+
+    videos = data;
+    const categories = [...new Set(videos.map(v => v.category))];
+
+    categoriesEl.innerHTML = "";
+    if (categories.length === 0) {
+      videosEl.innerHTML = '<p class="empty">Hali video qo\'shilmagan.</p>';
+      return;
+    }
+
+    categories.forEach((name, index) => {
+      const btn = document.createElement("button");
+      btn.textContent = name;
+      btn.onclick = () => render(name, btn);
+      categoriesEl.appendChild(btn);
+      if (index === 0) render(name, btn);
+    });
+  }
+
+  load();
+</script>
+
+</body>
+</html>
