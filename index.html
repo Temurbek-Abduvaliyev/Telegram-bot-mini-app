@@ -46,6 +46,11 @@
   const videosEl = document.getElementById("videos");
   let videos = [];
 
+  function toEmbed(url) {
+    const m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    return m ? `https://www.youtube.com/embed/${m[1]}` : url;
+  }
+
   function render(category, btn) {
     document.querySelectorAll(".categories button").forEach(b => b.classList.remove("active"));
     if (btn) btn.classList.add("active");
@@ -66,7 +71,7 @@
       card.appendChild(title);
 
       const iframe = document.createElement("iframe");
-      iframe.src = item.embed_url;
+      iframe.src = toEmbed(item.embed_url);
       iframe.allowFullscreen = true;
       iframe.loading = "lazy";
       card.appendChild(iframe);
